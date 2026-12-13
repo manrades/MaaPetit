@@ -39,6 +39,21 @@ jobs:
             exit 0
           fi
 
+          merge_base="$(git merge-base HEAD upstream/main)"
+          changes="$(git diff --name-status --find-renames "$merge_base" upstream/main)"
+
+          if printf '%s\n' "$changes" | grep -Eq '^(D|R[0-9]*)\t'; then
+            echo "::error::Upstream deletes or renames files; manual review is required."
+            printf '%s\n' "$changes"
+            exit 1
+          fi
+
+          if git diff --name-only "$merge_base" upstream/main -- .github/workflows | grep -q .; then
+            echo "::error::Upstream changes GitHub workflows; manual review is required."
+            git diff --name-only "$merge_base" upstream/main -- .github/workflows
+            exit 1
+          fi
+
           git merge --no-ff --no-edit upstream/main
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push origin HEAD:main
