@@ -1,3 +1,4 @@
+import { ConfigTransfer } from './ConfigTransfer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
@@ -20,6 +21,8 @@ export function GeneralSection() {
     setShowOptionPreview,
     confirmBeforeDelete,
     setConfirmBeforeDelete,
+    interfaceMotionEnabled,
+    setInterfaceMotionEnabled,
     minimizeToTray,
     setMinimizeToTray,
     releaseWindowWhenIdle,
@@ -34,6 +37,8 @@ export function GeneralSection() {
     setFishingOverlayPreview,
     bumpFishingOverlayPreviewReset,
     resetFishingOverlayPosition,
+    minimapSettings,
+    updateMinimapSettings,
     setRightPanelWidth,
     setRightPanelCollapsed,
     setAddTaskPanelHeight,
@@ -51,6 +56,7 @@ export function GeneralSection() {
     setHelpImproveSoftware,
     setHelpImproveUsageTelemetry,
     setHelpImproveCoastalSamples,
+    setAllHelpImprove,
     projectInterface,
     backendOS,
   } = useAppStore(
@@ -59,6 +65,8 @@ export function GeneralSection() {
       setShowOptionPreview: state.setShowOptionPreview,
       confirmBeforeDelete: state.confirmBeforeDelete,
       setConfirmBeforeDelete: state.setConfirmBeforeDelete,
+      interfaceMotionEnabled: state.interfaceMotionEnabled,
+      setInterfaceMotionEnabled: state.setInterfaceMotionEnabled,
       minimizeToTray: state.minimizeToTray,
       setMinimizeToTray: state.setMinimizeToTray,
       releaseWindowWhenIdle: state.releaseWindowWhenIdle,
@@ -73,6 +81,8 @@ export function GeneralSection() {
       setFishingOverlayPreview: state.setFishingOverlayPreview,
       bumpFishingOverlayPreviewReset: state.bumpFishingOverlayPreviewReset,
       resetFishingOverlayPosition: state.resetFishingOverlayPosition,
+      minimapSettings: state.minimapSettings,
+      updateMinimapSettings: state.updateMinimapSettings,
       setRightPanelWidth: state.setRightPanelWidth,
       setRightPanelCollapsed: state.setRightPanelCollapsed,
       setAddTaskPanelHeight: state.setAddTaskPanelHeight,
@@ -90,6 +100,7 @@ export function GeneralSection() {
       setHelpImproveSoftware: state.setHelpImproveSoftware,
       setHelpImproveUsageTelemetry: state.setHelpImproveUsageTelemetry,
       setHelpImproveCoastalSamples: state.setHelpImproveCoastalSamples,
+      setAllHelpImprove: state.setAllHelpImprove,
       projectInterface: state.projectInterface,
       backendOS: state.backendOS,
     })),
@@ -104,6 +115,9 @@ export function GeneralSection() {
 
   // 调试 / 开发版本禁用遥测开关（不可开启）
   const telemetryBlocked = isTelemetryBlockedByBuild(projectInterface);
+  const anyTelemetryEnabled =
+    !telemetryBlocked &&
+    (helpImproveSoftware || helpImproveUsageTelemetry || helpImproveCoastalSamples);
 
   // 开机自启动状态（直接从 Tauri 插件查询，不走 store）
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
@@ -193,9 +207,10 @@ export function GeneralSection() {
     <section id="section-general" className="space-y-4">
       <h2 className="text-base font-bold text-text-primary">{t('settings.general')}</h2>
 
+      <ConfigTransfer />
       {/* 启动、托盘与交互 */}
       <div className="mp-card">
-        <DesktopOnlyWrapper embedded>
+
           <div>
             {isTauri() && (
               <div className="mp-set-row">
@@ -266,7 +281,7 @@ export function GeneralSection() {
               </div>
             </div>
 
-            <div className="mp-set-row">
+            {isTauri() && (<div className="mp-set-row">
               <div className="mp-set-row-left">
                 <div className="mp-set-row-label">
                   <span>{t('settings.minimizeToTray')}</span>
@@ -276,7 +291,7 @@ export function GeneralSection() {
               <div className="mp-set-row-right">
                 <SwitchButton value={minimizeToTray} onChange={(v) => setMinimizeToTray(v)} />
               </div>
-            </div>
+            </div>)}
 
             {/* 截图捕获导致掉帧的问题只在 Windows 上出现 */}
             {isWindowsOS(backendOS) && (
@@ -296,7 +311,7 @@ export function GeneralSection() {
               </div>
             )}
           </div>
-        </DesktopOnlyWrapper>
+
 
         <div className="mp-set-row border-t border-border">
           <div className="mp-set-row-left">
@@ -307,6 +322,22 @@ export function GeneralSection() {
           </div>
           <div className="mp-set-row-right">
             <SwitchButton value={showOptionPreview} onChange={(v) => setShowOptionPreview(v)} />
+          </div>
+        </div>
+
+        <div className="mp-set-row">
+          <div className="mp-set-row-left">
+            <div className="mp-set-row-label">
+              <span>{t('settings.interfaceMotionEnabled')}</span>
+              <HelpTip alwaysVisible content={t('settings.interfaceMotionEnabledHint')} />
+            </div>
+          </div>
+          <div className="mp-set-row-right">
+            <SwitchButton
+              value={interfaceMotionEnabled}
+              onChange={setInterfaceMotionEnabled}
+              ariaLabel={t('settings.interfaceMotionEnabled')}
+            />
           </div>
         </div>
 
@@ -341,28 +372,46 @@ export function GeneralSection() {
         </div>
       </div>
 
-      {/* 帮助改进软件（三个独立子开关） */}
+      {/* 帮助改进软件（支持一键关闭全部，也可分项独立开关） */}
       <div className="mp-card">
-        <div className="mp-card-head">
-          <div className="inline-flex items-center gap-1">
+        <div className="mp-card-head flex items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 min-w-0">
             <h3 className="mp-card-title">{t('settings.helpImproveSoftware')}</h3>
             <HelpTip
               alwaysVisible
               content={
                 telemetryBlocked
                   ? t('settings.helpImproveSoftwareDisabledHint')
-                  : '自动遮罩右下角 UID，可随时独立开关'
+                  : t('settings.helpImproveCardHint')
               }
             />
           </div>
+          {!telemetryBlocked && (
+            <button
+              type="button"
+              onClick={() => setAllHelpImprove(!anyTelemetryEnabled)}
+              className={clsx(
+                'mp-btn mp-btn-sm shrink-0',
+                anyTelemetryEnabled
+                  ? 'mp-btn-ghost text-text-secondary hover:text-error'
+                  : 'mp-btn-ghost text-accent',
+              )}
+            >
+              {anyTelemetryEnabled
+                ? t('settings.helpImproveDisableAll')
+                : t('settings.helpImproveEnableAll')}
+            </button>
+          )}
         </div>
 
         <div className="mp-set-row">
           <div className="mp-set-row-left">
             <div className="mp-set-row-label">
               <span>{t('settings.helpImproveDiagnostics')}</span>
-              <HelpTip alwaysVisible content={t('settings.helpImproveDiagnosticsHint')} />
             </div>
+            <p className="text-xs text-text-muted mt-0.5 leading-relaxed">
+              {t('settings.helpImproveDiagnosticsHint')}
+            </p>
           </div>
           <div className="mp-set-row-right">
             <SwitchButton
@@ -377,8 +426,10 @@ export function GeneralSection() {
           <div className="mp-set-row-left">
             <div className="mp-set-row-label">
               <span>{t('settings.helpImproveUsageTelemetry')}</span>
-              <HelpTip alwaysVisible content={t('settings.helpImproveUsageTelemetryHint')} />
             </div>
+            <p className="text-xs text-text-muted mt-0.5 leading-relaxed">
+              {t('settings.helpImproveUsageTelemetryHint')}
+            </p>
           </div>
           <div className="mp-set-row-right">
             <SwitchButton
@@ -393,8 +444,10 @@ export function GeneralSection() {
           <div className="mp-set-row-left">
             <div className="mp-set-row-label">
               <span>{t('settings.helpImproveCoastalSamples')}</span>
-              <HelpTip alwaysVisible content={t('settings.helpImproveCoastalSamplesHint')} />
             </div>
+            <p className="text-xs text-text-muted mt-0.5 leading-relaxed">
+              {t('settings.helpImproveCoastalSamplesHint')}
+            </p>
           </div>
           <div className="mp-set-row-right">
             <SwitchButton
@@ -409,10 +462,9 @@ export function GeneralSection() {
       {/* Windows HDR、钓鱼数据悬浮窗与窗口布局 */}
       {(isTauri() || isWindowsOS(backendOS)) && (
       <div className="mp-card">
-        <DesktopOnlyWrapper embedded>
           {/* HDR 截取与色调映射只在 Windows WGC 采集链路上存在，
               非 Windows 平台显示这两个开关只会让人以为打开了什么。 */}
-          {isTauri() && isWindowsOS(backendOS) && (
+          {isWindowsOS(backendOS) && (
             <>
               <div className="mp-set-row">
                 <div className="mp-set-row-left">
@@ -488,6 +540,7 @@ export function GeneralSection() {
             </>
           )}
 
+        <DesktopOnlyWrapper embedded>
           {/* 钓鱼数据悬浮窗（#183 Windows 桌面端专属，与调试悬浮窗保持一致平台边界） */}
           {isWindowsOS(backendOS) && (
             <>
@@ -508,6 +561,20 @@ export function GeneralSection() {
 
               {fishingOverlay.enabled && (
             <div className="px-4 py-4 border-t border-border bg-bg-canvas space-y-4">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold text-text-primary">
+                    {t('settings.overlayAntiCapture')}
+                  </span>
+                  <HelpTip alwaysVisible content={t('settings.overlayAntiCaptureHint')} />
+                </div>
+                <SwitchButton
+                  ariaLabel={t('settings.overlayAntiCapture')}
+                  value={fishingOverlay.antiCapture}
+                  onChange={(v) => setFishingOverlay({ antiCapture: v })}
+                />
+              </div>
+
               {/* 1. 显示时机 */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -729,6 +796,22 @@ export function GeneralSection() {
               )}
             </>
           )}
+
+          {/* 寻路实时悬浮小地图自动弹出 */}
+          <div className="mp-set-row">
+            <div className="mp-set-row-left">
+              <div className="mp-set-row-label">
+                <span>{t('minimap.autoShowLabel')}</span>
+                <HelpTip alwaysVisible content={t('minimap.autoShowHint')} />
+              </div>
+            </div>
+            <div className="mp-set-row-right">
+              <SwitchButton
+                value={Boolean(minimapSettings.autoShow)}
+                onChange={(v) => updateMinimapSettings({ autoShow: v })}
+              />
+            </div>
+          </div>
 
           {/* 重置窗口布局 */}
           {isTauri() && (
